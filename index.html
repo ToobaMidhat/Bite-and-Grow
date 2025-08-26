@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bite & Grow</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #2c3e50, #1a1a1a);
+            color: #fff;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 90vmin;
+            height: 90vmin;
+            max-width: 500px;
+            max-height: 500px;
+            background: linear-gradient(135deg, #3a4a5d, #2a2a2a);
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+
+        #game-board {
+            width: 100%;
+            height: 100%;
+            display: grid;
+            grid-template-rows: repeat(20, 1fr);
+            grid-template-columns: repeat(20, 1fr);
+        }
+
+        #hud {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0px 2px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border-radius: 10px 10px 0 0;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .hud-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 10px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .control-btn {
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            border: none;
+            padding: 2px 5px;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .control-btn:hover {
+            background: rgba(50, 50, 50, 0.7);
+        }
+
+        .control-btn:active {
+            transform: scale(0.95);
+        }
+
+        .snake {
+            background-color: transparent;
+            font-size: 2.5vmin;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .food {
+            background-color: transparent;
+            font-size: 2.5vmin;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            border-radius: 10px;
+        }
+
+        #game-over h2 {
+            font-size: 36px;
+            margin-bottom: 20px;
+            color: #ff6b6b;
+        }
+
+        #final-score {
+            font-size: 24px;
+            margin-bottom: 30px;
+        }
+
+        #swipe-area {
+            position: absolute;
+            top: 60px;
+            left: 0;
+            right: 0;
+            bottom: 100px;
+            z-index: 5;
+        }
+
+        @media (max-width: 500px) {
+            #hud {
+                font-size: 14px;
+                padding: 8px 10px;
+            }
+            
+            .control-btn {
+                padding: 8px 15px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>Bite & Grow</h1>
+    <div id="game-container">
+        <div id="hud">
+            <div class="hud-item"><span id="timer">5:00</span>⏳</div>
+            <div class="hud-item"><span id="score">0</span>🏆</div>
+            <div class="hud-item"><span id="target">25</span>🎯</div>
+        </div>
+        <div id="game-board"></div>
+        <div id="swipe-area"></div>
+        <div id="controls">
+            <button class="control-btn" id="restart-btn">Restart</button>
+            <button class="control-btn" id="quiet-btn">Quiet</button>
+        </div>
+        <div id="game-over">
+            <h2 id="game-result">Game Over</h2>
+            <div id="final-score">Score: 0</div>
+            <button class="control-btn" id="play-again-btn">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Game elements
+            const gameBoard = document.getElementById('game-board');
+            const scoreDisplay = document.getElementById('score');
+            const targetDisplay = document.getElementById('target');
+            const timerDisplay = document.getElementById('timer');
+            const gameOverScreen = document.getElementById('game-over');
+            const gameResult = document.getElementById('game-result');
+            const finalScore = document.getElementById('final-score');
+            const restartBtn = document.getElementById('restart-btn');
+            const quietBtn = document.getElementById('quiet-btn');
+            const playAgainBtn = document.getElementById('play-again-btn');
+            const swipeArea = document.getElementById('swipe-area');
+
+            // Game variables
+            let snake = [{x: 10, y: 10}];
+            let food = generateFood();
+            let direction = 'right';
+            let nextDirection = 'right';
+            let gameInterval;
+            let score = 0;
+            let target = 25;
+            let gameRunning = false;
+            let gameSpeed = 200;
+            let totalTime = 5 * 60; // 5 minutes in seconds
+            let timeLeft = totalTime;
+            let timerInterval;
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            // Initialize game
+            function initGame() {
+                // Clear the board
+                gameBoard.innerHTML = '';
+                
+                // Reset game state
+                snake = [{x: 10, y: 10}];
+                food = generateFood();
+                direction = 'right';
+                nextDirection = 'right';
+                score = 0;
+                timeLeft = totalTime;
+                target = 25;
+                
+                // Update displays
+                scoreDisplay.textContent = score;
+                targetDisplay.textContent = target;
+                updateTimerDisplay();
+                
+                // Draw initial state
+                drawSnake();
+                drawFood();
+                
+                // Hide game over screen
+                gameOverScreen.style.display = 'none';
+                
+                // Start game if not already running
+                if (!gameRunning) {
+                    startGame();
+                }
+            }
+
+            // Start the game
+            function startGame() {
+                if (gameInterval) clearInterval(gameInterval);
+                if (timerInterval) clearInterval(timerInterval);
+                
+                gameRunning = true;
+                gameInterval = setInterval(moveSnake, gameSpeed);
+                timerInterval = setInterval(updateTimer, 1000);
+            }
+
+            // Pause the game
+            function pauseGame() {
+                clearInterval(gameInterval);
+                clearInterval(timerInterval);
+                gameRunning = false;
+            }
+
+            // Generate random food position
+            function generateFood() {
+                let newFoodPosition;
+                while (!newFoodPosition || isPositionOnSnake(newFoodPosition)) {
+                    newFoodPosition = {
+                        x: Math.floor(Math.random() * 20) + 1,
+                        y: Math.floor(Math.random() * 20) + 1
+                    };
+                }
+                return newFoodPosition;
+            }
+
+            // Check if position is on snake
+            function isPositionOnSnake(position) {
+                return snake.some(segment => segment.x === position.x && segment.y === position.y);
+            }
+
+            // Draw snake on the board
+            function drawSnake() {
+                // Remove previous snake segments
+                document.querySelectorAll('.snake').forEach(el => el.remove());
+                
+                // Draw each snake segment
+                snake.forEach((segment, index) => {
+                    const snakeElement = document.createElement('div');
+                    snakeElement.classList.add('snake');
+                    snakeElement.style.gridRowStart = segment.y;
+                    snakeElement.style.gridColumnStart = segment.x;
+                    
+                    // Head is first segment
+                    if (index === 0) {
+                        snakeElement.textContent = '🐍';
+                    } else {
+                        snakeElement.textContent = '🐍';
+                    }
+                    
+                    gameBoard.appendChild(snakeElement);
+                });
+            }
+
+            // Draw food on the board
+            function drawFood() {
+                document.querySelectorAll('.food').forEach(el => el.remove());
+                
+                const foodElement = document.createElement('div');
+                foodElement.classList.add('food');
+                foodElement.style.gridRowStart = food.y;
+                foodElement.style.gridColumnStart = food.x;
+                foodElement.textContent = '🍒';
+                
+                gameBoard.appendChild(foodElement);
+            }
+
+            // Move the snake
+            function moveSnake() {
+                // Update direction
+                direction = nextDirection;
+                
+                // Get head position
+                const head = {...snake[0]};
+                
+                // Calculate new head position based on direction
+                switch (direction) {
+                    case 'up':
+                        head.y--;
+                        break;
+                    case 'down':
+                        head.y++;
+                        break;
+                    case 'left':
+                        head.x--;
+                        break;
+                    case 'right':
+                        head.x++;
+                        break;
+                }
+                
+                // Check for collisions
+                if (
+                    head.x < 1 || head.x > 20 ||
+                    head.y < 1 || head.y > 20 ||
+                    snake.some(segment => segment.x === head.x && segment.y === head.y)
+                ) {
+                    endGame(false);
+                    return;
+                }
+                
+                // Add new head
+                snake.unshift(head);
+                
+                // Check if snake ate food
+                if (head.x === food.x && head.y === food.y) {
+                    // Increase score
+                    score++;
+                    scoreDisplay.textContent = score;
+                    
+                    // Generate new food
+                    food = generateFood();
+                    drawFood();
+                    
+                    // Increase target every 5 points
+                    if (score % 5 === 0) {
+                        target += 5;
+                        targetDisplay.textContent = target;
+                    }
+                    
+                    // Check if target reached
+                    if (score >= target) {
+                        endGame(true);
+                        return;
+                    }
+                } else {
+                    // Remove tail if no food eaten
+                    snake.pop();
+                }
+                
+                // Redraw snake
+                drawSnake();
+            }
+
+            // Update timer
+            function updateTimer() {
+                timeLeft--;
+                updateTimerDisplay();
+                
+                if (timeLeft <= 0) {
+                    endGame(score >= target);
+                }
+            }
+
+            // Format and display timer
+            function updateTimerDisplay() {
+                const minutes = Math.floor(timeLeft / 60);
+                const seconds = timeLeft % 60;
+                timerDisplay.textContent = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+            }
+
+            // End the game
+            function endGame(win) {
+                pauseGame();
+                
+                // Show game over screen
+                gameResult.textContent = win ? 'You Win!' : 'Game Over';
+                gameResult.style.color = win ? '#6bff6b' : '#ff6b6b';
+                finalScore.textContent = `Score: ${score} | Target: ${target}`;
+                gameOverScreen.style.display = 'flex';
+            }
+
+            // Event listeners for keyboard controls
+            document.addEventListener('keydown', e => {
+                if (!gameRunning) return;
+                
+                switch (e.key) {
+                    case 'ArrowUp':
+                        if (direction !== 'down') nextDirection = 'up';
+                        break;
+                    case 'ArrowDown':
+                        if (direction !== 'up') nextDirection = 'down';
+                        break;
+                    case 'ArrowLeft':
+                        if (direction !== 'right') nextDirection = 'left';
+                        break;
+                    case 'ArrowRight':
+                        if (direction !== 'left') nextDirection = 'right';
+                        break;
+                }
+            });
+
+            // Touch controls for mobile
+            swipeArea.addEventListener('touchstart', e => {
+                if (!gameRunning) return;
+                touchStartX = e.changedTouches[0].screenX;
+                touchStartY = e.changedTouches[0].screenY;
+            }, {passive: true});
+
+            swipeArea.addEventListener('touchend', e => {
+                if (!gameRunning) return;
+                const touchEndX = e.changedTouches[0].screenX;
+                const touchEndY = e.changedTouches[0].screenY;
+                
+                const dx = touchEndX - touchStartX;
+                const dy = touchEndY - touchStartY;
+                
+                // Determine primary direction
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    // Horizontal swipe
+                    if (dx > 0 && direction !== 'left') {
+                        nextDirection = 'right';
+                    } else if (dx < 0 && direction !== 'right') {
+                        nextDirection = 'left';
+                    }
+                } else {
+                    // Vertical swipe
+                    if (dy > 0 && direction !== 'up') {
+                        nextDirection = 'down';
+                    } else if (dy < 0 && direction !== 'down') {
+                        nextDirection = 'up';
+                    }
+                }
+            }, {passive: true});
+
+            // Button event listeners
+            restartBtn.addEventListener('click', () => {
+                if (restartBtn.textContent === 'Restart') {
+                    initGame();
+                } else if (restartBtn.textContent === 'In Progress...') {
+                    // Do nothing if already in progress
+                }
+            });
+
+            quietBtn.addEventListener('click', () => {
+                if (quietBtn.textContent === 'Quiet') {
+                    pauseGame();
+                    quietBtn.textContent = 'Play';
+                } else if (quietBtn.textContent === 'Play') {
+                    startGame();
+                    quietBtn.textContent = 'Quiet';
+                } else if (quietBtn.textContent === 'In Progress...') {
+                    // Do nothing if already in progress
+                }
+            });
+
+            playAgainBtn.addEventListener('click', initGame);
+
+            // Initialize the game on load
+            initGame();
+        });
+    </script>
+</body>
+</html>
